@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- Only the exploration node, for stacks that already run SLAM and
+     move_base (e.g. gmapping or cartographer publishing /map). -->
+<launch>
+  <arg name="base_frame" default="base_footprint"/>
+  <arg name="strategy"   default="tour"/>
+  <arg name="map_topic"  default="/map"/>
+  <node pkg="auto_explore" type="explore_server.py" name="explore_server"
+        output="screen">
+    <rosparam command="load" file="$(find auto_explore)/config/explore.yaml"/>
+    <param name="robot_frame" value="$(arg base_frame)"/>
+    <param name="strategy"    value="$(arg strategy)"/>
+    <param name="map_topic"   value="$(arg map_topic)"/>
+  </node>
+</launch>

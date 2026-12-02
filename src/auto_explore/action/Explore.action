@@ -1,0 +1,23 @@
+# Goal
+float32 time_limit      # s, 0 = no limit; the return-home time is reserved inside it
+bool return_home        # drive back to the start pose after exploring
+string save_map_prefix  # "" = do not save; otherwise <prefix>.pgm/.yaml (+ .png)
+---
+# Result
+bool success            # exploration finished (and returned home if requested)
+bool returned_home
+string finish_reason    # explored | time limit | robot off safe area | ...
+float32 explored_area   # m^2 known (free + occupied) at the end
+float32 free_area       # m^2
+float32 distance        # m travelled
+float32 duration        # s
+int32 goals_sent
+int32 goals_failed
+string map_file         # saved map prefix, "" if not saved
+---
+# Feedback
+string state            # EXPLORING | RETURNING | FINISHED
+float32 elapsed         # s
+float32 explored_area   # m^2
+int32 frontier_count    # candidate frontiers in the last plan
+geometry_msgs/Point current_goal

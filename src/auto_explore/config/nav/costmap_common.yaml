@@ -1,0 +1,31 @@
+# Shared costmap settings. Measure your robot and change robot_radius (or use
+# a footprint polygon). auto_explore's ~robot_radius must stay larger than
+# this value plus ~5 cm, otherwise exploration goals land in inflated cost.
+robot_radius: 0.18
+# footprint: [[-0.20, -0.16], [-0.20, 0.16], [0.20, 0.16], [0.20, -0.16]]
+
+obstacle_layer:
+  enabled: true
+  track_unknown_space: true
+  combination_method: 1
+  obstacle_range: 3.0
+  raytrace_range: 3.5
+  observation_sources: scan
+  scan:
+    sensor_frame: ""             # empty = frame_id of the LaserScan
+    data_type: LaserScan
+    topic: /scan
+    marking: true
+    clearing: true
+    inf_is_valid: true           # many lidars report inf for "no return"
+
+inflation_layer:
+  enabled: true
+  inflation_radius: 0.45
+  cost_scaling_factor: 5.0
+
+static_layer:
+  enabled: true
+  map_topic: /map
+  subscribe_to_updates: true
+  track_unknown_space: true

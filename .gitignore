@@ -1,0 +1,29 @@
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Catkin / ROS generated files
+/build/
+/devel/
+/install/
+/log/
+/logs/
+.catkin_tools/
+*.bag
+*.bag.active
+
+# Local secrets and editor files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated logs and distribution archive
+*.log
+/explore_ws_ros1.tar.gz

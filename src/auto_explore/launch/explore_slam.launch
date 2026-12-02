@@ -1,0 +1,86 @@
+<?xml version="1.0"?>
+<!--
+  Full exploration stack for a robot whose driver already publishes
+  /scan, /odom and TF odom -> base_footprint (-> laser):
+    slam_toolbox (map + map->odom)  +  move_base  +  explore_server
+    + coverage_logger (+ rviz)
+  Start exploring:  autostart:=true, or
+    rosrun auto_explore start_explore.py _time_limit:=300 _return_home:=true
+-->
+<launch>
+  <arg name="use_sim_time"    default="false"/>
+  <arg name="scan_topic"      default="/scan"/>
+  <arg name="base_frame"      default="base_footprint"/>
+  <arg name="odom_frame"      default="odom"/>
+  <arg name="odom_topic"      default="/odom"/>
+  <arg name="cmd_vel_topic"   default="/cmd_vel"/>
+  <arg name="max_laser_range" default="8.0"/>
+  <arg name="strategy"        default="tour"/>
+  <arg name="rviz"            default="true"/>
+  <arg name="log"             default="true"/>
+  <arg name="log_dir"         default="~/explore_logs/%Y%m%d_%H%M%S"/>
+  <!-- traversable area of the arena in m^2; > 0 adds a coverage column -->
+  <arg name="reference_area"  default="0.0"/>
+  <!-- autostart: send an ExploreGoal as soon as everything is up -->
+  <arg name="autostart"       default="false"/>
+  <arg name="start_delay"     default="5.0"/>
+  <arg name="time_limit"      default="0.0"/>
+  <arg name="return_home"     default="true"/>
+  <arg name="save_map_prefix" default="~/explore_logs/final_map"/>
+
+  <param name="/use_sim_time" value="$(arg use_sim_time)"/>
+
+  <!-- SLAM -->
+  <node pkg="slam_toolbox" type="async_slam_toolbox_node" name="slam_toolbox"
+        output="screen">
+    <rosparam command="load" file="$(find auto_explore)/config/slam_toolbox_async.yaml"/>
+    <param name="scan_topic"      value="$(arg scan_topic)"/>
+    <param name="base_frame"      value="$(arg base_frame)"/>
+    <param name="odom_frame"      value="$(arg odom_frame)"/>
+    <param name="max_laser_range" value="$(arg max_laser_range)"/>
+  </node>
+
+  <!-- navigation -->
+  <node pkg="move_base" type="move_base" name="move_base" respawn="false"
+        output="screen">
+    <rosparam command="load" file="$(find auto_explore)/config/nav/move_base.yaml"/>
+    <rosparam command="load" file="$(find auto_explore)/config/nav/costmap_common.yaml" ns="global_costmap"/>
+    <rosparam command="load" file="$(find auto_explore)/config/nav/costmap_common.yaml" ns="local_costmap"/>
+    <rosparam command="load" file="$(find auto_explore)/config/nav/global_costmap.yaml"/>
+    <rosparam command="load" file="$(find auto_explore)/config/nav/local_costmap.yaml"/>
+    <rosparam command="load" file="$(find auto_explore)/config/nav/dwa_local_planner.yaml"/>
+    <param name="global_costmap/robot_base_frame" value="$(arg base_frame)"/>
+    <param name="local_costmap/robot_base_frame"  value="$(arg base_frame)"/>
+    <param name="local_costmap/global_frame"      value="$(arg odom_frame)"/>
+    <param name="global_costmap/obstacle_layer/scan/topic" value="$(arg scan_topic)"/>
+    <param name="local_costmap/obstacle_layer/scan/topic"  value="$(arg scan_topic)"/>
+    <remap from="cmd_vel" to="$(arg cmd_vel_topic)"/>
+    <remap from="odom"    to="$(arg odom_topic)"/>
+  </node>
+
+  <!-- exploration -->
+  <node pkg="auto_explore" type="explore_server.py" name="explore_server"
+        output="screen">
+    <rosparam command="load" file="$(find auto_explore)/config/explore.yaml"/>
+    <param name="robot_frame" value="$(arg base_frame)"/>
+    <param name="strategy"    value="$(arg strategy)"/>
+  </node>
+
+  <node if="$(arg autostart)" pkg="auto_explore" type="start_explore.py"
+        name="start_explore" output="screen">
+    <param name="time_limit"      value="$(arg time_limit)"/>
+    <param name="return_home"     value="$(arg return_home)"/>
+    <param name="save_map_prefix" value="$(arg save_map_prefix)"/>
+    <param name="start_delay"     value="$(arg start_delay)"/>
+  </node>
+
+  <node if="$(arg log)" pkg="auto_explore" type="coverage_logger.py"
+        name="coverage_logger" output="screen">
+    <param name="robot_frame" value="$(arg base_frame)"/>
+    <param name="out_dir"     value="$(arg log_dir)"/>
+    <param name="reference_area" value="$(arg reference_area)"/>
+  </node>
+
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz"
+        args="-d $(find auto_explore)/rviz/explore.rviz"/>
+</launch>

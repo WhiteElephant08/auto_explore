@@ -1,0 +1,32 @@
+# auto_explore/explore_server parameters. Defaults live in
+# src/auto_explore/planner.py and manager.py; values here override them.
+global_frame: map
+robot_frame: base_footprint
+map_topic: /map
+move_base_action: move_base
+planner_frequency: 1.0          # Hz, decision loop
+visualize: true
+save_map_prefix: ""             # e.g. ~/maps/explored; also settable per goal
+
+# ---- frontier planner
+strategy: tour                  # tour | utility | greedy | nearest
+robot_radius: 0.25              # m, > costmap robot_radius + ~5 cm
+min_frontier_size: 0.30         # m
+max_goal_offset: 1.0            # m, goal cell may sit this far from its frontier
+gain_radius: 2.5                # m, information-gain ray length (<= lidar range)
+min_gain: 0.25                  # m^2, ignore frontiers that reveal less
+blacklist_radius: 0.5           # m, around failed/reached goals
+tour_max_candidates: 25
+tour_resolution: 0.1            # m
+nominal_speed: 0.25             # m/s, close to the real average speed
+nominal_turn_speed: 0.8         # rad/s
+budget_factor: 2.0              # time limit: switch to utility if 2 x tour time > time left
+
+# ---- state machine
+done_confirmations: 3           # empty plans in a row before "explored"
+goal_change_dist: 0.5           # m
+progress_timeout: 25.0          # s without 0.15 m of motion -> blacklist goal
+return_speed: 0.0               # m/s for the time reserve; 0 = 0.8 * measured avg speed
+min_return_speed: 0.08          # m/s, floor of the measured estimate
+return_margin: 15.0             # s
+return_retries: 2

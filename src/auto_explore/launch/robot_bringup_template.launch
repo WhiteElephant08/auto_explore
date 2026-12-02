@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<!--
+  Template for a real robot: chassis driver + lidar + base->laser TF.
+  Copy it, replace the chassis driver node with your own, measure the lidar
+  position, then run:
+    roslaunch auto_explore robot_bringup_template.launch
+    rosrun auto_explore check_setup.py
+    roslaunch auto_explore explore_slam.launch rviz:=false
+-->
+<launch>
+  <arg name="lidar_port"  default="/dev/ttyUSB0"/>
+  <!-- A1/A2M8: 115200, A2M12/A3/S1/C1: 256000 or 460800 (see rplidar_ros launch files) -->
+  <arg name="lidar_baud"  default="115200"/>
+  <!-- lidar pose relative to base_footprint: x y z yaw pitch roll (m, rad) -->
+  <arg name="laser_pose"  default="0.0 0.0 0.18 0.0 0.0 0.0"/>
+
+  <!-- 1. chassis driver: must publish /odom, TF odom->base_footprint and
+          subscribe /cmd_vel. Replace this comment with your driver, e.g.
+  <include file="$(find your_robot_driver)/launch/base.launch"/>
+  -->
+
+  <!-- 2. lidar (Slamtec RPLIDAR; for other brands use the vendor's ROS1 driver) -->
+  <node pkg="rplidar_ros" type="rplidarNode" name="rplidarNode" output="screen">
+    <param name="serial_port"      type="string" value="$(arg lidar_port)"/>
+    <param name="serial_baudrate"  type="int"    value="$(arg lidar_baud)"/>
+    <param name="frame_id"         type="string" value="laser"/>
+    <param name="inverted"         type="bool"   value="false"/>
+    <param name="angle_compensate" type="bool"   value="true"/>
+  </node>
+
+  <!-- 3. where the lidar sits on the robot -->
+  <node pkg="tf2_ros" type="static_transform_publisher" name="base_to_laser"
+        args="$(arg laser_pose) base_footprint laser"/>
+</launch>

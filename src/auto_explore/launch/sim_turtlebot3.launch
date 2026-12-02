@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo test before the real robot (Ubuntu 20.04 + Noetic):
+    sudo apt install ros-noetic-turtlebot3-simulations ros-noetic-turtlebot3
+    export TURTLEBOT3_MODEL=burger
+    roslaunch auto_explore sim_turtlebot3.launch world:=house autostart:=true
+  world: house | world (turtlebot3_gazebo launch file suffix)
+-->
+<launch>
+  <arg name="model"      default="$(optenv TURTLEBOT3_MODEL burger)"/>
+  <arg name="world"      default="house"/>
+  <arg name="x_pos"      default="-3.0"/>
+  <arg name="y_pos"      default="1.0"/>
+  <arg name="strategy"   default="tour"/>
+  <arg name="autostart"  default="false"/>
+  <arg name="time_limit" default="0.0"/>
+  <arg name="rviz"       default="true"/>
+
+  <include file="$(find turtlebot3_gazebo)/launch/turtlebot3_$(arg world).launch">
+    <arg name="model" value="$(arg model)"/>
+    <arg name="x_pos" value="$(arg x_pos)"/>
+    <arg name="y_pos" value="$(arg y_pos)"/>
+  </include>
+
+  <!-- robot_state_publisher (base_footprint -> base_scan, ...) -->
+  <include file="$(find turtlebot3_bringup)/launch/turtlebot3_remote.launch">
+    <arg name="model" value="$(arg model)"/>
+  </include>
+
+  <include file="$(find auto_explore)/launch/explore_slam.launch">
+    <arg name="use_sim_time"    value="true"/>
+    <!-- TurtleBot3 LDS-01 range is 3.5 m -->
+    <arg name="max_laser_range" value="3.5"/>
+    <arg name="strategy"        value="$(arg strategy)"/>
+    <arg name="autostart"       value="$(arg autostart)"/>
+    <arg name="time_limit"      value="$(arg time_limit)"/>
+    <arg name="rviz"            value="$(arg rviz)"/>
+    <arg name="log_dir"         value="~/explore_logs/sim_%Y%m%d_%H%M%S"/>
+  </include>
+</launch>
