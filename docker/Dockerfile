@@ -26,12 +26,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-noetic-rplidar-ros \
       ros-noetic-teleop-twist-keyboard \
       python3-scipy python3-matplotlib python3-pytest python3-nose \
-      python-is-python3 ffmpeg nano less usbutils \
+      python-is-python3 ffmpeg git nano less usbutils \
     && if [ "$WITH_SIM" = "1" ]; then \
          apt-get install -y --no-install-recommends \
-           ros-noetic-turtlebot3 ros-noetic-turtlebot3-simulations; \
+           ros-noetic-turtlebot3 ros-noetic-turtlebot3-simulations \
+           ros-noetic-gazebo-plugins \
+         && sed -i 's|<max_angle>6.28319</max_angle>|<max_angle>6.28318</max_angle>|g' \
+              /opt/ros/noetic/share/turtlebot3_description/urdf/turtlebot3_*.gazebo.xacro; \
        fi \
     && rm -rf /var/lib/apt/lists/*
+
+# Prefetch the 4 external Gazebo models referenced by turtlebot3_house so Gazebo
+# does not hang trying to download them at runtime (best-effort if offline).
+RUN if [ "$WITH_SIM" = "1" ]; then \
+      (git clone --depth 1 --filter=blob:none --no-checkout \
+         https://github.com/osrf/gazebo_models.git /tmp/gazebo_models \
+       && cd /tmp/gazebo_models \
+       && git sparse-checkout init --cone \
+       && git sparse-checkout set cafe_table first_2015_trash_can mailbox table_marble \
+       && git checkout \
+       && cp -r cafe_table first_2015_trash_can mailbox table_marble /usr/share/gazebo-11/models/ \
+       && rm -rf /tmp/gazebo_models) \
+      || echo "Warning: failed to prefetch Gazebo models; place them in ~/.gazebo/models if world:=house hangs"; \
+    fi
 
 RUN echo 'source /opt/ros/noetic/setup.bash' >> /root/.bashrc && \
     echo '[ -f /root/explore_ws/devel/setup.bash ] && source /root/explore_ws/devel/setup.bash' >> /root/.bashrc && \

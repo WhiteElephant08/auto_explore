@@ -12,6 +12,8 @@ venv/
 /log/
 /logs/
 .catkin_tools/
+.catkin_workspace
+/src/CMakeLists.txt
 *.bag
 *.bag.active
 
