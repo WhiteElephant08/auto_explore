@@ -21,6 +21,8 @@ tour_resolution: 0.1            # m
 nominal_speed: 0.25             # m/s, close to the real average speed
 nominal_turn_speed: 0.8         # rad/s
 budget_factor: 2.0              # time limit: switch to utility if 2 x tour time > time left
+tour_return_weight: 1.0         # weight on ending near home (0 = open tour)
+tour_switch_penalty: 2.0        # s penalty for switching away from current goal
 
 # ---- state machine
 done_confirmations: 3           # empty plans in a row before "explored"

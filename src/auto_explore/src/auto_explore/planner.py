@@ -56,6 +56,8 @@ DEFAULTS = {
     "nominal_turn_speed": 1.0,   # rad/s, tour time cost
     "tour_resolution": 0.1,      # m, grid used for goal-to-goal distances
     "budget_factor": 2.0,        # use utility when factor * tour time > budget
+    "tour_return_weight": 1.0,   # weight on candidate->home time in tour (0=open)
+    "tour_switch_penalty": 2.0,  # s added to switching away from current_goal
 }
 
 STRATEGIES = ("utility", "nearest", "greedy", "tour")
@@ -173,11 +175,12 @@ class FrontierPlanner(object):
             out |= (xs - bx) ** 2 + (ys - by) ** 2 <= r2
         return out
 
-    def plan(self, grid, pose, current_goal=None, time_budget=None):
+    def plan(self, grid, pose, current_goal=None, time_budget=None, home=None):
         """pose = (x, y, yaw) in the map frame; current_goal = (x, y) or None.
 
         time_budget: seconds left for exploring (None = unlimited); only the
         tour strategy uses it.
+        home: optional (x, y) start pose for return-aware tour ordering.
         """
         cfg = self.cfg
         res = grid.resolution
@@ -238,8 +241,9 @@ class FrontierPlanner(object):
                               reach_offset=reach_offset)
         mode, tour_time = cfg["strategy"], float("nan")
         if mode == "tour":
-            cands, tour_time = self._order_by_tour(cands, safe, res,
-                                                   rx, ry, ryaw)
+            cands, tour_time = self._order_by_tour(
+                cands, safe, res, rx, ry, ryaw,
+                grid=grid, current_goal=current_goal, home=home)
             if (time_budget is not None
                     and cfg["budget_factor"] * tour_time > time_budget):
                 mode = "utility"
@@ -270,10 +274,11 @@ class FrontierPlanner(object):
         return (c.gain * math.exp(-cfg["distance_weight"] * c.path_length)
                 * math.exp(-cfg["turn_weight"] * dtheta))
 
-    def _order_by_tour(self, cands, safe, res, rx, ry, ryaw):
-        """Score = minus position in the open tour.
+    def _order_by_tour(self, cands, safe, res, rx, ry, ryaw,
+                       grid=None, current_goal=None, home=None):
+        """Score = minus position in the tour.
 
-        Returns (kept candidates, estimated tour time in s)."""
+        Returns (kept candidates, estimated exploration tour time in s)."""
         cfg = self.cfg
         cands = sorted(cands, key=lambda c: c.path_length)
         cands = cands[:cfg["tour_max_candidates"]]
@@ -282,10 +287,34 @@ class FrontierPlanner(object):
             c.path_length / v + abs(_wrap(math.atan2(c.goal[1] - ry,
                                                      c.goal[0] - rx) - ryaw)) / w
             for c in cands])
+        start_opt = start.copy()
+        if current_goal is not None and cfg["tour_switch_penalty"] > 0.0:
+            gx, gy = current_goal
+            r2 = cfg["goal_match_dist"] ** 2
+            dists2 = np.array([(c.goal[0] - gx) ** 2 + (c.goal[1] - gy) ** 2
+                               for c in cands])
+            if np.any(dists2 <= r2):
+                start_opt[dists2 > r2] += cfg["tour_switch_penalty"]
+
         factor = max(1, int(round(cfg["tour_resolution"] / res)))
-        cost = pairwise_distances(safe, [c.cell for c in cands], res,
-                                  factor) / v
-        order = solve_open_tour(start, cost)
+        home_cell = None
+        if home is not None and grid is not None and cfg["tour_return_weight"] > 0.0:
+            hgx, hgy = grid.world_to_grid(home[0], home[1])
+            home_cell = nearest_true(
+                safe, hgx, hgy,
+                int(math.ceil(max(cfg["seed_search_radius"],
+                                  cfg["max_goal_offset"]) / res)))
+        end_cost = None
+        if home_cell is not None:
+            full = pairwise_distances(
+                safe, [c.cell for c in cands] + [home_cell], res, factor) / v
+            cost = full[:-1, :-1]
+            end_cost = full[:-1, -1] * cfg["tour_return_weight"]
+        else:
+            cost = pairwise_distances(safe, [c.cell for c in cands], res,
+                                      factor) / v
+
+        order = solve_open_tour(start_opt, cost, end_cost=end_cost)
         for rank, i in enumerate(order):
             cands[i].score = -float(rank)
         return cands, tour_cost(start, cost, order)
