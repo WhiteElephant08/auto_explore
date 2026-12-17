@@ -39,6 +39,8 @@ DEFAULTS = {
     "robot_radius": 0.25,        # m, clearance required along paths/at goals;
                                  # keep >= costmap inscribed radius + margin
     "min_frontier_size": 0.30,   # m, shorter frontier clusters are ignored
+    "max_frontier_size": 4.0,    # m, split clusters longer than this (0=off)
+    "viewpoint_samples": 3,      # anchor samples per frontier cluster
     "max_goal_offset": 1.0,      # m, max distance goal cell <-> frontier cell
     "gain_radius": 2.5,          # m, range of the information-gain rays
     "gain_rays": 48,             # rays cast from each candidate goal
@@ -56,6 +58,8 @@ DEFAULTS = {
     "nominal_turn_speed": 1.0,   # rad/s, tour time cost
     "tour_resolution": 0.1,      # m, grid used for goal-to-goal distances
     "budget_factor": 2.0,        # use utility when factor * tour time > budget
+    "tour_return_weight": 1.0,   # weight on candidate->home time in tour (0=open)
+    "tour_switch_penalty": 2.0,  # s added to switching away from current_goal
 }
 
 STRATEGIES = ("utility", "nearest", "greedy", "tour")
@@ -173,11 +177,12 @@ class FrontierPlanner(object):
             out |= (xs - bx) ** 2 + (ys - by) ** 2 <= r2
         return out
 
-    def plan(self, grid, pose, current_goal=None, time_budget=None):
+    def plan(self, grid, pose, current_goal=None, time_budget=None, home=None):
         """pose = (x, y, yaw) in the map frame; current_goal = (x, y) or None.
 
         time_budget: seconds left for exploring (None = unlimited); only the
         tour strategy uses it.
+        home: optional (x, y) start pose for return-aware tour ordering.
         """
         cfg = self.cfg
         res = grid.resolution
@@ -200,9 +205,12 @@ class FrontierPlanner(object):
         fys, fxs = np.nonzero(fmask)
         fwx, fwy = grid.grid_to_world(fxs, fys)
         min_cells = max(1, int(math.ceil(cfg["min_frontier_size"] / res)))
-        clusters, _ = cluster_frontiers(fmask, min_cells)
+        max_cells = (int(math.ceil(cfg["max_frontier_size"] / res))
+                     if cfg["max_frontier_size"] > 0.0 else 0)
+        clusters, _ = cluster_frontiers(fmask, min_cells, max_cells)
 
         max_off = cfg["max_goal_offset"] / res
+        n_samples = max(1, int(cfg["viewpoint_samples"]))
 
         cands = []
         for fr in clusters:
@@ -213,19 +221,56 @@ class FrontierPlanner(object):
                 continue
             cx, cy = cx[ok], cy[ok]
             mx, my = fr.centroid
-            k = int(np.argmin((cx - mx) ** 2 + (cy - my) ** 2))
-            fx, fy = int(cx[k]), int(cy[k])
-            gyc, gxc = int(inds[0][fy, fx]), int(inds[1][fy, fx])
-            gwx, gwy = grid.grid_to_world(gxc, gyc)
-            gwx, gwy = float(gwx), float(gwy)
-            if self._blacklisted(np.array([gwx]), np.array([gwy]))[0]:
+            k_cent = int(np.argmin((cx - mx) ** 2 + (cy - my) ** 2))
+            anchors = [k_cent]
+            if n_samples > 1 and cx.size >= 3:
+                pts = np.column_stack((cx.astype(float), cy.astype(float)))
+                pts_c = pts - pts.mean(axis=0)
+                vals, vecs = np.linalg.eigh(np.cov(pts_c, rowvar=False))
+                proj = pts_c.dot(vecs[:, int(np.argmax(vals))])
+                order_p = np.argsort(proj)
+                for q in np.linspace(0.25, 0.75, n_samples):
+                    idx = int(order_p[min(len(order_p) - 1,
+                                          int(round(q * (len(order_p) - 1))))])
+                    if idx not in anchors:
+                        anchors.append(idx)
+
+            best_vp = None
+            best_vp_val = -1.0
+            centroid_val = None
+            seen_cells = set()
+            for i_anc, k in enumerate(anchors):
+                fx, fy = int(cx[k]), int(cy[k])
+                gyc, gxc = int(inds[0][fy, fx]), int(inds[1][fy, fx])
+                if (gxc, gyc) in seen_cells:
+                    continue
+                seen_cells.add((gxc, gyc))
+                gwx, gwy = grid.grid_to_world(gxc, gyc)
+                gwx, gwy = float(gwx), float(gwy)
+                if self._blacklisted(np.array([gwx]), np.array([gwy]))[0]:
+                    continue
+                gain = self._visible_unknown(grid, gxc, gyc)
+                if gain < cfg["min_gain"]:
+                    continue
+                length = float(field.dist[gyc, gxc] + offset[fy, fx] * res)
+                val = gain * math.exp(-cfg["distance_weight"] * length)
+                if i_anc == 0:
+                    centroid_val = val
+                    best_vp_val = val
+                    best_vp = (gxc, gyc, gwx, gwy, fx, fy, gain, length)
+                elif centroid_val is None:
+                    if val > best_vp_val:
+                        best_vp_val = val
+                        best_vp = (gxc, gyc, gwx, gwy, fx, fy, gain, length)
+                elif val > 1.15 * centroid_val and val > best_vp_val:
+                    best_vp_val = val
+                    best_vp = (gxc, gyc, gwx, gwy, fx, fy, gain, length)
+
+            if best_vp is None:
                 continue
-            gain = self._visible_unknown(grid, gxc, gyc)
-            if gain < cfg["min_gain"]:
-                continue
+            gxc, gyc, gwx, gwy, fx, fy, gain, length = best_vp
             fpx, fpy = grid.grid_to_world(fx, fy)
             fpx, fpy = float(fpx), float(fpy)
-            length = float(field.dist[gyc, gxc] + offset[fy, fx] * res)
             yaw = math.atan2(fpy - gwy, fpx - gwx)
             c = Candidate((gwx, gwy), yaw, (fpx, fpy), length, gain,
                           fr.size * res, fr.label, (gxc, gyc))
@@ -238,8 +283,9 @@ class FrontierPlanner(object):
                               reach_offset=reach_offset)
         mode, tour_time = cfg["strategy"], float("nan")
         if mode == "tour":
-            cands, tour_time = self._order_by_tour(cands, safe, res,
-                                                   rx, ry, ryaw)
+            cands, tour_time = self._order_by_tour(
+                cands, safe, res, rx, ry, ryaw,
+                grid=grid, current_goal=current_goal, home=home)
             if (time_budget is not None
                     and cfg["budget_factor"] * tour_time > time_budget):
                 mode = "utility"
@@ -270,10 +316,11 @@ class FrontierPlanner(object):
         return (c.gain * math.exp(-cfg["distance_weight"] * c.path_length)
                 * math.exp(-cfg["turn_weight"] * dtheta))
 
-    def _order_by_tour(self, cands, safe, res, rx, ry, ryaw):
-        """Score = minus position in the open tour.
+    def _order_by_tour(self, cands, safe, res, rx, ry, ryaw,
+                       grid=None, current_goal=None, home=None):
+        """Score = minus position in the tour.
 
-        Returns (kept candidates, estimated tour time in s)."""
+        Returns (kept candidates, estimated exploration tour time in s)."""
         cfg = self.cfg
         cands = sorted(cands, key=lambda c: c.path_length)
         cands = cands[:cfg["tour_max_candidates"]]
@@ -282,10 +329,34 @@ class FrontierPlanner(object):
             c.path_length / v + abs(_wrap(math.atan2(c.goal[1] - ry,
                                                      c.goal[0] - rx) - ryaw)) / w
             for c in cands])
+        start_opt = start.copy()
+        if current_goal is not None and cfg["tour_switch_penalty"] > 0.0:
+            gx, gy = current_goal
+            r2 = cfg["goal_match_dist"] ** 2
+            dists2 = np.array([(c.goal[0] - gx) ** 2 + (c.goal[1] - gy) ** 2
+                               for c in cands])
+            if np.any(dists2 <= r2):
+                start_opt[dists2 > r2] += cfg["tour_switch_penalty"]
+
         factor = max(1, int(round(cfg["tour_resolution"] / res)))
-        cost = pairwise_distances(safe, [c.cell for c in cands], res,
-                                  factor) / v
-        order = solve_open_tour(start, cost)
+        home_cell = None
+        if home is not None and grid is not None and cfg["tour_return_weight"] > 0.0:
+            hgx, hgy = grid.world_to_grid(home[0], home[1])
+            home_cell = nearest_true(
+                safe, hgx, hgy,
+                int(math.ceil(max(cfg["seed_search_radius"],
+                                  cfg["max_goal_offset"]) / res)))
+        end_cost = None
+        if home_cell is not None:
+            full = pairwise_distances(
+                safe, [c.cell for c in cands] + [home_cell], res, factor) / v
+            cost = full[:-1, :-1]
+            end_cost = full[:-1, -1] * cfg["tour_return_weight"]
+        else:
+            cost = pairwise_distances(safe, [c.cell for c in cands], res,
+                                      factor) / v
+
+        order = solve_open_tour(start_opt, cost, end_cost=end_cost)
         for rank, i in enumerate(order):
             cands[i].score = -float(rank)
         return cands, tour_cost(start, cost, order)

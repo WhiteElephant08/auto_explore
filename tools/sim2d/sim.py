@@ -187,7 +187,7 @@ def run(world, planner_cfg=None, manager_cfg=None, time_limit=0.0,
     mgr.start(0.0, tuple(sim.pose), time_limit=time_limit, return_home=True)
     if no_budget:  # ablation: tour ignores the time budget
         plan = mgr.planner.plan
-        mgr.planner.plan = lambda g, p, c=None, b=None: plan(g, p, c, None)
+        mgr.planner.plan = lambda g, p, c=None, b=None, home=None: plan(g, p, c, None, home=home)
     log, frames, events = [], [], []
     next_plan, next_frame = 0.0, 0.0
     explored_t = None

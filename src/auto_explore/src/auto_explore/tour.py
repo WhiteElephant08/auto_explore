@@ -16,16 +16,18 @@ EXACT_MAX = 10
 BIG = 1e6
 
 
-def tour_cost(start_cost, cost, order):
+def tour_cost(start_cost, cost, order, end_cost=None):
     if not order:
         return 0.0
     c = start_cost[order[0]]
     for a, b in zip(order[:-1], order[1:]):
         c += cost[a, b]
+    if end_cost is not None:
+        c += end_cost[order[-1]]
     return float(c)
 
 
-def _held_karp(start_cost, cost):
+def _held_karp(start_cost, cost, end_cost=None):
     n = len(start_cost)
     full = 1 << n
     dp = np.full((full, n), np.inf)
@@ -47,7 +49,8 @@ def _held_karp(start_cost, cost):
                     dp[m2, nxt] = c
                     parent[m2, nxt] = last
     mask = full - 1
-    last = int(np.argmin(dp[mask]))
+    final = dp[mask] + end_cost if end_cost is not None else dp[mask]
+    last = int(np.argmin(final))
     order = []
     while last >= 0:
         order.append(last)
@@ -58,7 +61,7 @@ def _held_karp(start_cost, cost):
     return order
 
 
-def _nn_2opt(start_cost, cost):
+def _nn_2opt(start_cost, cost, end_cost=None):
     n = len(start_cost)
     left = set(range(n))
     cur = int(np.argmin(start_cost))
@@ -68,31 +71,49 @@ def _nn_2opt(start_cost, cost):
         cur = min(left, key=lambda j: cost[cur, j])
         order.append(cur)
         left.discard(cur)
-    best = tour_cost(start_cost, cost, order)
+    best = tour_cost(start_cost, cost, order, end_cost)
+
+    if end_cost is not None:
+        left_rev = set(range(n))
+        cur_rev = int(np.argmin(end_cost))
+        rev = [cur_rev]
+        left_rev.discard(cur_rev)
+        while left_rev:
+            cur_rev = min(left_rev, key=lambda j: cost[j, cur_rev])
+            rev.append(cur_rev)
+            left_rev.discard(cur_rev)
+        rev.reverse()
+        rev_cost = tour_cost(start_cost, cost, rev, end_cost)
+        if rev_cost < best:
+            order, best = rev, rev_cost
+
     improved = True
     while improved:
         improved = False
         for i, j in itertools.combinations(range(n), 2):
             cand = order[:i] + order[i:j + 1][::-1] + order[j + 1:]
-            c = tour_cost(start_cost, cost, cand)
+            c = tour_cost(start_cost, cost, cand, end_cost)
             if c < best - 1e-9:
                 order, best, improved = cand, c, True
     return order
 
 
-def solve_open_tour(start_cost, cost):
+def solve_open_tour(start_cost, cost, end_cost=None):
     """start_cost[i]: robot -> goal i; cost[i, j]: goal i -> goal j.
 
-    Returns the visiting order (list of indices). Infinite costs (no path)
-    are replaced by a large constant so the solver still returns an order.
+    When end_cost is given, minimizes open tour cost plus end_cost[order[-1]]
+    (e.g. return-to-home cost). Infinite costs (no path) are replaced by a
+    large constant so the solver still returns an order.
     """
     start_cost = np.where(np.isfinite(start_cost), start_cost, BIG)
     cost = np.where(np.isfinite(cost), cost, BIG)
+    if end_cost is not None:
+        end_cost = np.where(np.isfinite(end_cost), end_cost, BIG)
     n = len(start_cost)
     if n == 0:
         return []
     if n == 1:
         return [0]
     if n <= EXACT_MAX:
-        return _held_karp(start_cost, cost)
-    return _nn_2opt(start_cost, cost)
+        return _held_karp(start_cost, cost, end_cost)
+    return _nn_2opt(start_cost, cost, end_cost)
