@@ -39,6 +39,8 @@ DEFAULTS = {
     "robot_radius": 0.25,        # m, clearance required along paths/at goals;
                                  # keep >= costmap inscribed radius + margin
     "min_frontier_size": 0.30,   # m, shorter frontier clusters are ignored
+    "max_frontier_size": 4.0,    # m, split clusters longer than this (0=off)
+    "viewpoint_samples": 3,      # anchor samples per frontier cluster
     "max_goal_offset": 1.0,      # m, max distance goal cell <-> frontier cell
     "gain_radius": 2.5,          # m, range of the information-gain rays
     "gain_rays": 48,             # rays cast from each candidate goal
@@ -200,9 +202,12 @@ class FrontierPlanner(object):
         fys, fxs = np.nonzero(fmask)
         fwx, fwy = grid.grid_to_world(fxs, fys)
         min_cells = max(1, int(math.ceil(cfg["min_frontier_size"] / res)))
-        clusters, _ = cluster_frontiers(fmask, min_cells)
+        max_cells = (int(math.ceil(cfg["max_frontier_size"] / res))
+                     if cfg["max_frontier_size"] > 0.0 else 0)
+        clusters, _ = cluster_frontiers(fmask, min_cells, max_cells)
 
         max_off = cfg["max_goal_offset"] / res
+        n_samples = max(1, int(cfg["viewpoint_samples"]))
 
         cands = []
         for fr in clusters:
@@ -213,19 +218,56 @@ class FrontierPlanner(object):
                 continue
             cx, cy = cx[ok], cy[ok]
             mx, my = fr.centroid
-            k = int(np.argmin((cx - mx) ** 2 + (cy - my) ** 2))
-            fx, fy = int(cx[k]), int(cy[k])
-            gyc, gxc = int(inds[0][fy, fx]), int(inds[1][fy, fx])
-            gwx, gwy = grid.grid_to_world(gxc, gyc)
-            gwx, gwy = float(gwx), float(gwy)
-            if self._blacklisted(np.array([gwx]), np.array([gwy]))[0]:
+            k_cent = int(np.argmin((cx - mx) ** 2 + (cy - my) ** 2))
+            anchors = [k_cent]
+            if n_samples > 1 and cx.size >= 3:
+                pts = np.column_stack((cx.astype(float), cy.astype(float)))
+                pts_c = pts - pts.mean(axis=0)
+                vals, vecs = np.linalg.eigh(np.cov(pts_c, rowvar=False))
+                proj = pts_c.dot(vecs[:, int(np.argmax(vals))])
+                order_p = np.argsort(proj)
+                for q in np.linspace(0.25, 0.75, n_samples):
+                    idx = int(order_p[min(len(order_p) - 1,
+                                          int(round(q * (len(order_p) - 1))))])
+                    if idx not in anchors:
+                        anchors.append(idx)
+
+            best_vp = None
+            best_vp_val = -1.0
+            centroid_val = None
+            seen_cells = set()
+            for i_anc, k in enumerate(anchors):
+                fx, fy = int(cx[k]), int(cy[k])
+                gyc, gxc = int(inds[0][fy, fx]), int(inds[1][fy, fx])
+                if (gxc, gyc) in seen_cells:
+                    continue
+                seen_cells.add((gxc, gyc))
+                gwx, gwy = grid.grid_to_world(gxc, gyc)
+                gwx, gwy = float(gwx), float(gwy)
+                if self._blacklisted(np.array([gwx]), np.array([gwy]))[0]:
+                    continue
+                gain = self._visible_unknown(grid, gxc, gyc)
+                if gain < cfg["min_gain"]:
+                    continue
+                length = float(field.dist[gyc, gxc] + offset[fy, fx] * res)
+                val = gain * math.exp(-cfg["distance_weight"] * length)
+                if i_anc == 0:
+                    centroid_val = val
+                    best_vp_val = val
+                    best_vp = (gxc, gyc, gwx, gwy, fx, fy, gain, length)
+                elif centroid_val is None:
+                    if val > best_vp_val:
+                        best_vp_val = val
+                        best_vp = (gxc, gyc, gwx, gwy, fx, fy, gain, length)
+                elif val > 1.15 * centroid_val and val > best_vp_val:
+                    best_vp_val = val
+                    best_vp = (gxc, gyc, gwx, gwy, fx, fy, gain, length)
+
+            if best_vp is None:
                 continue
-            gain = self._visible_unknown(grid, gxc, gyc)
-            if gain < cfg["min_gain"]:
-                continue
+            gxc, gyc, gwx, gwy, fx, fy, gain, length = best_vp
             fpx, fpy = grid.grid_to_world(fx, fy)
             fpx, fpy = float(fpx), float(fpy)
-            length = float(field.dist[gyc, gxc] + offset[fy, fx] * res)
             yaw = math.atan2(fpy - gwy, fpx - gwx)
             c = Candidate((gwx, gwy), yaw, (fpx, fpy), length, gain,
                           fr.size * res, fr.label, (gxc, gyc))
