@@ -18,7 +18,10 @@ GlobalPlanner:
   # through known free space, so planning through unknown is not needed.
   allow_unknown: false
   use_dijkstra: true
-  use_quadratic: true
+  # use_quadratic=false avoids ROS1 global_planner's known "NO PATH! Failed to
+  # get a plan from potential when a legal potential was found" error in tight
+  # obstacle corridors.
+  use_quadratic: false
   use_grid_path: false
   old_navfn_behavior: false
   default_tolerance: 0.2
