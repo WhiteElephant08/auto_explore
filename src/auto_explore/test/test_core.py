@@ -259,3 +259,48 @@ def test_multi_viewpoint_avoids_occluded_centroid():
     r = p.plan(g, (0.5, 1.5, 0.0))
     assert r.status == PlanResult.OK
     assert r.best.gain >= 0.5
+
+
+def test_held_karp_with_end_cost_matches_brute_force():
+    rng = np.random.RandomState(2)
+    for n in (4, 6):
+        pts = rng.rand(n, 2) * 10
+        home = np.array([1.0, 9.0])
+        start = np.hypot(pts[:, 0], pts[:, 1])
+        end = np.hypot(pts[:, 0] - home[0], pts[:, 1] - home[1])
+        cost = np.hypot(pts[:, None, 0] - pts[None, :, 0],
+                        pts[:, None, 1] - pts[None, :, 1])
+        best = min(tour_cost(start, cost, list(o), end)
+                   for o in itertools.permutations(range(n)))
+        order = solve_open_tour(start, cost, end)
+        assert sorted(order) == list(range(n))
+        assert abs(tour_cost(start, cost, order, end) - best) < 1e-9
+
+
+def test_tour_with_home_prefers_ending_near_home():
+    # Room is 6 m wide; robot at center (3.0, 1.5), home near left (0.6, 1.5).
+    # Left frontier at x ~ 1.0, right frontier at x ~ 5.0 -> symmetric from robot,
+    # so return-aware tour should go right first and finish on the left near home.
+    d = np.zeros((60, 120), np.int8)
+    d[0, :] = d[-1, :] = d[:, 0] = d[:, -1] = 100
+    d[:, :20] = -1
+    d[:, 100:] = -1
+    g = GridMap(d, RES)
+    p = FrontierPlanner({"strategy": "tour", "robot_radius": 0.2})
+    r = p.plan(g, (3.0, 1.5, 0.0), home=(0.6, 1.5))
+    assert r.status == PlanResult.OK
+    assert r.best.goal[0] > 3.0
+
+
+def test_tour_switch_penalty_keeps_current_goal():
+    d = np.zeros((60, 120), np.int8)
+    d[0, :] = d[-1, :] = d[:, 0] = d[:, -1] = 100
+    d[:, :20] = -1
+    d[:, 100:] = -1
+    g = GridMap(d, RES)
+    p = FrontierPlanner({"strategy": "tour", "robot_radius": 0.2,
+                         "tour_switch_penalty": 2.0})
+    # Robot is slightly closer to left, but current_goal is on the right.
+    r = p.plan(g, (2.9, 1.5, 0.0), current_goal=(4.5, 1.5))
+    assert r.status == PlanResult.OK
+    assert r.best.goal[0] > 3.0

@@ -142,7 +142,8 @@ class ExplorationManager(object):
             # time left after reserving the trip home (estimated last cycle)
             budget = (self.time_limit - (now - self.t0)
                       - self._home_reserve(self.last_plan, pose))
-        plan = self.planner.plan(grid, pose, cur, budget)
+        home = self.start_pose[:2] if self.return_home else None
+        plan = self.planner.plan(grid, pose, cur, budget, home=home)
         self.last_plan = plan
 
         if plan.status == PlanResult.NO_SEED:
