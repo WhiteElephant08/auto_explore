@@ -15,6 +15,9 @@
   <arg name="odom_topic"      default="/odom"/>
   <arg name="cmd_vel_topic"   default="/cmd_vel"/>
   <arg name="max_laser_range" default="8.0"/>
+  <arg name="obstacle_range"  default="3.0"/>
+  <arg name="raytrace_range"  default="3.5"/>
+  <arg name="gain_radius"     default="2.5"/>
   <arg name="strategy"        default="tour"/>
   <arg name="rviz"            default="true"/>
   <arg name="log"             default="true"/>
@@ -54,6 +57,10 @@
     <param name="local_costmap/global_frame"      value="$(arg odom_frame)"/>
     <param name="global_costmap/obstacle_layer/scan/topic" value="$(arg scan_topic)"/>
     <param name="local_costmap/obstacle_layer/scan/topic"  value="$(arg scan_topic)"/>
+    <param name="global_costmap/obstacle_layer/obstacle_range" value="$(arg obstacle_range)"/>
+    <param name="global_costmap/obstacle_layer/raytrace_range" value="$(arg raytrace_range)"/>
+    <param name="local_costmap/obstacle_layer/obstacle_range"  value="$(arg obstacle_range)"/>
+    <param name="local_costmap/obstacle_layer/raytrace_range"  value="$(arg raytrace_range)"/>
     <remap from="cmd_vel" to="$(arg cmd_vel_topic)"/>
     <remap from="odom"    to="$(arg odom_topic)"/>
   </node>
@@ -64,6 +71,7 @@
     <rosparam command="load" file="$(find auto_explore)/config/explore.yaml"/>
     <param name="robot_frame" value="$(arg base_frame)"/>
     <param name="strategy"    value="$(arg strategy)"/>
+    <param name="gain_radius" value="$(arg gain_radius)"/>
   </node>
 
   <node if="$(arg autostart)" pkg="auto_explore" type="start_explore.py"

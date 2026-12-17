@@ -16,6 +16,10 @@ Visualization Manager:
       Topic: /map
       Color Scheme: map
       Alpha: 0.8
+    - Class: rviz/MarkerArray
+      Name: SlamGraph
+      Enabled: true
+      Marker Topic: /slam_toolbox/graph_visualization
     - Class: rviz/Map
       Name: GlobalCostmap
       Enabled: false
