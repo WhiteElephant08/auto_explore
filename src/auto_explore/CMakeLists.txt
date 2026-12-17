@@ -19,6 +19,7 @@ catkin_install_python(PROGRAMS
   scripts/start_explore.py
   scripts/coverage_logger.py
   scripts/check_setup.py
+  scripts/adaptive_nav_tuner.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 

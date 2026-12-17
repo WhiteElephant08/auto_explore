@@ -27,6 +27,10 @@
   <arg name="time_limit"      default="0.0"/>
   <arg name="return_home"     default="true"/>
   <arg name="save_map_prefix" default="~/explore_logs/final_map"/>
+  <!-- optional APPLR/LinUCB online adaptive DWA + costmap parameter tuner -->
+  <arg name="adaptive_nav"        default="false"/>
+  <arg name="adaptive_nav_train"  default="false"/>
+  <arg name="adaptive_nav_policy" default="$(find auto_explore)/config/adaptive_nav_policy.json"/>
 
   <param name="/use_sim_time" value="$(arg use_sim_time)"/>
 
@@ -79,6 +83,15 @@
     <param name="robot_frame" value="$(arg base_frame)"/>
     <param name="out_dir"     value="$(arg log_dir)"/>
     <param name="reference_area" value="$(arg reference_area)"/>
+  </node>
+
+  <node if="$(arg adaptive_nav)" pkg="auto_explore" type="adaptive_nav_tuner.py"
+        name="adaptive_nav_tuner" output="screen">
+    <param name="train"         value="$(arg adaptive_nav_train)"/>
+    <param name="policy_path"   value="$(arg adaptive_nav_policy)"/>
+    <param name="scan_topic"    value="$(arg scan_topic)"/>
+    <param name="odom_topic"    value="$(arg odom_topic)"/>
+    <param name="cmd_vel_topic" value="$(arg cmd_vel_topic)"/>
   </node>
 
   <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz"
