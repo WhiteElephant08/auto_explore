@@ -83,6 +83,7 @@ class AdaptiveNavTunerNode(object):
         self._recoveries = 0
         self._goal_aborts = 0
         self._seen_abort_ids = set()
+        self._last_recovery_wall = 0.0
 
         self._clients = {}
         self._current_arm = None
@@ -93,6 +94,8 @@ class AdaptiveNavTunerNode(object):
         self._prev_goal_dist = None
         self._prev_time = None
         self._consec_stalls = 0
+        self._consec_backups = 0
+        self._backup_anchor_pos = None
         self._switch_count = 0
         self._backup_count = 0
         self._episode_reward = 0.0
@@ -158,13 +161,17 @@ class AdaptiveNavTunerNode(object):
               or "NO PATH!" in txt):
             with self._lock:
                 self._recoveries += 1
+                if "Rotate recovery" in txt:
+                    self._last_recovery_wall = rospy.get_time()
 
     # ---------------------------------------------------- dynamic_reconfigure
     def _ensure_clients(self):
+        # Only reconfigure DWA and fixed-size rolling local_costmap; avoid
+        # global_costmap/inflation_layer which dynamically resizes with /map
+        # and can contend with move_base's costmap mutex.
         targets = (
             ("dwa", "/move_base/DWAPlannerROS"),
             ("local_inflation", "/move_base/local_costmap/inflation_layer"),
-            ("global_inflation", "/move_base/global_costmap/inflation_layer"),
         )
         for key, ns in targets:
             if key in self._clients:
@@ -180,7 +187,7 @@ class AdaptiveNavTunerNode(object):
     def _apply_profile(self, arm):
         prof = self.tuner.profile(arm)
         ok = True
-        for key in ("dwa", "local_inflation", "global_inflation"):
+        for key in ("dwa", "local_inflation"):
             client = self._clients.get(key)
             if client is None:
                 continue
@@ -298,6 +305,12 @@ class AdaptiveNavTunerNode(object):
                 self._consec_stalls += 1
             else:
                 self._consec_stalls = 0
+                if (self._backup_anchor_pos is not None
+                        and math.hypot(pos[0] - self._backup_anchor_pos[0],
+                                       pos[1] - self._backup_anchor_pos[1])
+                        > 0.25):
+                    self._consec_backups = 0
+                    self._backup_anchor_pos = None
 
             arm, means, ucbs = self.tuner.select(ctx, explore=self.train)
             # Safety override: if stalled >= 2 windows with trouble, force escape
@@ -305,7 +318,11 @@ class AdaptiveNavTunerNode(object):
                     dwa_fails > 0 or recoveries > 0 or info["d_min"] < 0.35):
                 arm = self.tuner.n_arms - 1  # tight_escape
 
-            if arm != self._current_arm:
+            with self._lock:
+                in_recovery_cooldown = (
+                    now - self._last_recovery_wall < 4.0)
+
+            if arm != self._current_arm and not in_recovery_cooldown:
                 prev_name = (self.tuner.profile(self._current_arm)["name"]
                              if self._current_arm is not None else "init")
                 new_name = self.tuner.profile(arm)["name"]
@@ -319,9 +336,14 @@ class AdaptiveNavTunerNode(object):
                         info["nav_trouble"], ucbs[arm])
 
             if (nav_active and self._current_arm == self.tuner.n_arms - 1
-                    and self._consec_stalls >= 2):
+                    and self._consec_stalls >= 2
+                    and info["d_min"] < 0.45
+                    and self._consec_backups < 2):
                 if self._safe_backup_pulse(info["d_rear"]):
                     self._consec_stalls = 0
+                    self._consec_backups += 1
+                    if self._backup_anchor_pos is None:
+                        self._backup_anchor_pos = pos
 
             self._prev_ctx = ctx
             self._prev_info = info
@@ -356,7 +378,10 @@ class AdaptiveNavTunerNode(object):
 
 def main():
     rospy.init_node("adaptive_nav_tuner")
-    AdaptiveNavTunerNode().spin()
+    try:
+        AdaptiveNavTunerNode().spin()
+    except rospy.ROSInterruptException:
+        pass
 
 
 if __name__ == "__main__":

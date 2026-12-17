@@ -191,8 +191,23 @@ class FrontierPlanner(object):
             return PlanResult(PlanResult.NO_SEED, grid)
         field = DistanceField(safe, seed, res)
         reach = field.reachable()
-        # distance (cells) and index of the nearest reachable cell, per cell
-        offset, inds = ndimage.distance_transform_edt(~reach,
+        # Exclude blacklisted spots from goal landing cells (not from travel
+        # space) so reaching one end of a narrow corridor advances to the next
+        # un-blacklisted safe cell instead of dropping the whole frontier.
+        goal_reach = reach
+        if self.blacklist:
+            ry_idx, rx_idx = np.nonzero(reach)
+            rwx, rwy = grid.grid_to_world(rx_idx, ry_idx)
+            bl = self._blacklisted(rwx, rwy)
+            if np.any(bl):
+                goal_reach = reach.copy()
+                goal_reach[ry_idx[bl], rx_idx[bl]] = False
+        if not np.any(goal_reach):
+            return PlanResult(PlanResult.NO_FRONTIER, grid,
+                              frontier_cells=None, field=field,
+                              reach_offset=None)
+        # distance (cells) and index of the nearest un-blacklisted reachable cell
+        offset, inds = ndimage.distance_transform_edt(~goal_reach,
                                                       return_indices=True)
         reach_offset = (offset, (inds[0], inds[1]))
 

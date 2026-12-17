@@ -149,3 +149,31 @@ def test_linucb_save_and_load_roundtrip():
         assert np.allclose(loaded.A[a], tuner.A[a])
         assert np.allclose(loaded.b[a], tuner.b[a])
         assert np.allclose(loaded.theta(a), tuner.theta(a))
+
+
+def test_blacklisted_goal_advances_corridor_frontier():
+    """Blacklisting a reached goal at a corridor exit must not drop a frontier
+    when another un-blacklisted safe cell exists within max_goal_offset."""
+    from auto_explore.grid import GridMap
+    from auto_explore.planner import FrontierPlanner, PlanResult
+
+    # 3m x 4m corridor: x in [0, 2.2m] known free, x > 2.2m unknown
+    d = np.full((60, 80), -1, dtype=np.int8)
+    d[10:50, 4:44] = 0
+    d[10, 4:44] = 100
+    d[49, 4:44] = 100
+    d[10:50, 4] = 100
+    g = GridMap(d, 0.05)
+
+    p = FrontierPlanner({"strategy": "nearest", "robot_radius": 0.25,
+                         "blacklist_radius": 0.5, "max_goal_offset": 1.0})
+    r1 = p.plan(g, (0.8, 1.5, 0.0))
+    assert r1.status == PlanResult.OK
+    g1 = r1.best.goal
+
+    # Blacklist the first chosen goal; planner must pick an adjacent un-blacklisted
+    # safe cell rather than dropping the entire corridor frontier.
+    p.add_blacklist(g1[0], g1[1])
+    r2 = p.plan(g, (0.8, 1.5, 0.0))
+    assert r2.status == PlanResult.OK
+    assert math.hypot(r2.best.goal[0] - g1[0], r2.best.goal[1] - g1[1]) > 0.45
