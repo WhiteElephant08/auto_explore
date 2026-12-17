@@ -29,8 +29,38 @@ class Frontier(object):
         self.label = label
 
 
-def cluster_frontiers(mask, min_size=1):
-    """8-connected clusters of frontier cells with at least min_size cells."""
+def split_frontier(fr, max_span_cells, min_size=1):
+    """Recursively split an elongated frontier along its principal axis."""
+    if max_span_cells <= 0 or fr.size < 2 * min_size:
+        return [fr]
+    pts = np.column_stack((fr.cells_x.astype(float), fr.cells_y.astype(float)))
+    pts = pts - pts.mean(axis=0)
+    cov = np.cov(pts, rowvar=False)
+    vals, vecs = np.linalg.eigh(cov)
+    v = vecs[:, int(np.argmax(vals))]
+    proj = pts.dot(v)
+    if float(proj.max() - proj.min()) <= max_span_cells:
+        return [fr]
+    med = float(np.median(proj))
+    left = proj <= med
+    if left.all() or (~left).all():
+        left = proj < med
+        if left.all() or (~left).all():
+            return [fr]
+    out = []
+    for mask in (left, ~left):
+        if int(mask.sum()) >= min_size:
+            sub = Frontier(fr.cells_x[mask], fr.cells_y[mask], fr.label)
+            out.extend(split_frontier(sub, max_span_cells, min_size))
+    return out
+
+
+def cluster_frontiers(mask, min_size=1, max_size=0):
+    """8-connected clusters of frontier cells with at least min_size cells.
+
+    If max_size > 0, clusters whose principal-axis span exceeds max_size cells
+    are recursively split via PCA.
+    """
     labels, n = ndimage.label(mask, structure=_EIGHT)
     if n == 0:
         return [], labels
@@ -42,7 +72,14 @@ def cluster_frontiers(mask, min_size=1):
     starts = np.concatenate(([0], bounds))
     ends = np.concatenate((bounds, [lab.size]))
     out = []
+    next_label = 1
     for s, e in zip(starts, ends):
         if e - s >= min_size:
-            out.append(Frontier(xs[s:e], ys[s:e], int(lab[s])))
+            fr = Frontier(xs[s:e], ys[s:e], int(lab[s]))
+            parts = split_frontier(fr, max_size, min_size) if max_size > 0 else [fr]
+            for p in parts:
+                if max_size > 0:
+                    p.label = next_label
+                    next_label += 1
+                out.append(p)
     return out, labels

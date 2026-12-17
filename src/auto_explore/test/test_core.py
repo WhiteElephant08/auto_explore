@@ -234,3 +234,28 @@ def test_save_map_writes_map_server_files():
     with open(os.path.join(d, "m.yaml")) as f:
         y = f.read()
     assert "image: m.pgm" in y and "resolution: 0.050000" in y
+
+
+def test_long_frontier_splits_along_principal_axis():
+    g = room(known_cols=40)
+    m = frontier_mask(g)
+    unsplit, _ = cluster_frontiers(m, min_size=5, max_size=0)
+    assert len(unsplit) == 1
+    split, _ = cluster_frontiers(m, min_size=5, max_size=25)
+    assert len(split) >= 2
+    assert sum(fr.size for fr in split) == unsplit[0].size
+
+
+def test_multi_viewpoint_avoids_occluded_centroid():
+    # Vertical frontier at x=39; place an obstacle just behind the centroid
+    # (y=25..34, x=40) so the centroid viewpoint sees little unknown space,
+    # while offset viewpoints near top/bottom see open unknown space.
+    g = room(known_cols=40)
+    g.data[24:36, 40] = 100
+    g._occupied = g._free = g._unknown = None
+    p = FrontierPlanner({"strategy": "utility", "robot_radius": 0.2,
+                         "max_frontier_size": 0.0, "viewpoint_samples": 3,
+                         "min_gain": 0.5})
+    r = p.plan(g, (0.5, 1.5, 0.0))
+    assert r.status == PlanResult.OK
+    assert r.best.gain >= 0.5
