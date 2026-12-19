@@ -1,12 +1,13 @@
-# Shared costmap settings. Measure your robot and change robot_radius (or use
-# a footprint polygon). auto_explore's ~robot_radius must stay larger than
-# this value plus ~5 cm, otherwise exploration goals land in inflated cost.
-robot_radius: 0.18
-# footprint: [[-0.20, -0.16], [-0.20, 0.16], [0.20, 0.16], [0.20, -0.16]]
+# Shared costmap settings.
+# Configured for a 30 cm x 30 cm square robot (half-side = 0.15 m,
+# circumscribed corner radius ~= 0.212 m).
+# auto_explore's ~robot_radius must stay larger than 0.212 + 0.05 = 0.262 m.
+# robot_radius: 0.18
+footprint: [[-0.15, -0.15], [-0.15, 0.15], [0.15, 0.15], [0.15, -0.15]]
 
 obstacle_layer:
   enabled: true
-  track_unknown_space: true
+  track_unknown_space: false     # keep false to avoid Cost -1.00 blocking DWA/recovery
   combination_method: 1
   obstacle_range: 3.0
   raytrace_range: 3.5

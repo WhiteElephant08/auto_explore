@@ -9,7 +9,7 @@ oscillation_timeout: 15.0
 oscillation_distance: 0.2
 max_planning_retries: 3
 shutdown_costmaps: false
-clearing_rotation_allowed: true
+clearing_rotation_allowed: false
 recovery_behavior_enabled: true
 conservative_reset_dist: 1.0
 

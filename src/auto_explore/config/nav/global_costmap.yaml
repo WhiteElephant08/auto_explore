@@ -3,7 +3,7 @@ global_costmap:
   robot_base_frame: base_footprint
   update_frequency: 2.0
   publish_frequency: 1.0
-  transform_tolerance: 0.5
+  transform_tolerance: 1.0
   rolling_window: false
   track_unknown_space: true
   # the static layer follows /map from slam_toolbox, so the costmap grows
