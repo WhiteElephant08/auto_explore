@@ -10,7 +10,7 @@ save_map_prefix: ""             # e.g. ~/maps/explored; also settable per goal
 
 # ---- frontier planner
 strategy: tour                  # tour | utility | greedy | nearest
-robot_radius: 0.25              # m, > costmap robot_radius + ~5 cm
+robot_radius: 0.28              # m, 30cm square corner radius (~0.212m) + >5cm margin
 min_frontier_size: 0.30         # m
 max_goal_offset: 1.0            # m, goal cell may sit this far from its frontier
 gain_radius: 2.5                # m, information-gain ray length (<= lidar range)
@@ -18,7 +18,7 @@ min_gain: 0.25                  # m^2, ignore frontiers that reveal less
 blacklist_radius: 0.5           # m, around failed/reached goals
 tour_max_candidates: 25
 tour_resolution: 0.1            # m
-nominal_speed: 0.25             # m/s, close to the real average speed
+nominal_speed: 0.14             # m/s, ~0.78 * max_vel_x (0.18 m/s) for first real run
 nominal_turn_speed: 0.8         # rad/s
 budget_factor: 2.0              # time limit: switch to utility if 2 x tour time > time left
 

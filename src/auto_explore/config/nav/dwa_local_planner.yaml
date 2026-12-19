@@ -1,17 +1,17 @@
 # Differential-drive robot; set the limits to what your base can do.
 DWAPlannerROS:
-  max_vel_x: 0.30
+  max_vel_x: 0.18
   min_vel_x: -0.05
   max_vel_y: 0.0
   min_vel_y: 0.0
-  max_vel_trans: 0.30
+  max_vel_trans: 0.18
   min_vel_trans: 0.05
-  max_vel_theta: 1.2
+  max_vel_theta: 1.0
   min_vel_theta: 0.3
-  acc_lim_x: 1.0
+  acc_lim_x: 0.6
   acc_lim_y: 0.0
-  acc_lim_theta: 2.5
-  acc_lim_trans: 1.0
+  acc_lim_theta: 1.5
+  acc_lim_trans: 0.6
 
   # exploration goals only need the position; a loose yaw tolerance avoids
   # slow final rotations at every frontier

@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!--
+  Real TurtleBot3 exploration launch (Ubuntu 20.04 + Noetic PC side):
+    1. Raspberry Pi runs:  roslaunch turtlebot3_bringup turtlebot3_robot.launch
+    2. PC runs this file:  roslaunch auto_explore explore_turtlebot3_real.launch
+       (automatically launches turtlebot3_remote.launch for base_footprint -> base_scan TF
+        and sets max_laser_range:=3.5 for LDS-01)
+    3. PC starts goal:     rosrun auto_explore start_explore.py _time_limit:=120 _return_home:=true _save_map_prefix:=~/explore_logs/real_test
+-->
+<launch>
+  <arg name="model"           default="$(optenv TURTLEBOT3_MODEL waffle_pi)"/>
+  <arg name="max_laser_range" default="3.5"/>
+  <arg name="strategy"        default="tour"/>
+  <arg name="rviz"            default="true"/>
+  <arg name="log"             default="true"/>
+  <arg name="log_dir"         default="~/explore_logs/real_%Y%m%d_%H%M%S"/>
+  <arg name="reference_area"  default="0.0"/>
+  <arg name="autostart"       default="false"/>
+  <arg name="start_delay"     default="5.0"/>
+  <arg name="time_limit"      default="0.0"/>
+  <arg name="return_home"     default="true"/>
+  <arg name="save_map_prefix" default="~/explore_logs/real_final"/>
+
+  <!-- robot_state_publisher: publishes base_footprint -> base_link -> base_scan TF -->
+  <include file="$(find turtlebot3_bringup)/launch/turtlebot3_remote.launch">
+    <arg name="model" value="$(arg model)"/>
+  </include>
+
+  <include file="$(find auto_explore)/launch/explore_slam.launch">
+    <arg name="use_sim_time"    value="false"/>
+    <arg name="max_laser_range" value="$(arg max_laser_range)"/>
+    <arg name="strategy"        value="$(arg strategy)"/>
+    <arg name="rviz"            value="$(arg rviz)"/>
+    <arg name="log"             value="$(arg log)"/>
+    <arg name="log_dir"         value="$(arg log_dir)"/>
+    <arg name="reference_area"  value="$(arg reference_area)"/>
+    <arg name="autostart"       value="$(arg autostart)"/>
+    <arg name="start_delay"     value="$(arg start_delay)"/>
+    <arg name="time_limit"      value="$(arg time_limit)"/>
+    <arg name="return_home"     value="$(arg return_home)"/>
+    <arg name="save_map_prefix" value="$(arg save_map_prefix)"/>
+  </include>
+</launch>
